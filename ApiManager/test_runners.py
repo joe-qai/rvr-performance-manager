@@ -37,7 +37,7 @@ def save_single_angle_report(first_type_cases, writer,device_config):
         turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
         rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
         # 优化：先归零
-        rfmatrix.set_attenuation(f"SA001 000")
+        rfmatrix.set_attenuation(f"SA000 000")
         time.sleep(60)
         # 2. 修改WiFi信道
         if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
@@ -61,7 +61,7 @@ def save_single_angle_report(first_type_cases, writer,device_config):
             rvr_set.add(rvr_int)
             # 设置RVR值
             log_message("INFO",f"设置RVR值：{rvr_int}dB")
-            rfmatrix.set_attenuation(f"SA001 {rvr:03d}")
+            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
             time.sleep(2)
             # 发送iperf命令
             log_message("INFO",f"发送iperf命令：{iperf_cmd}")
@@ -154,7 +154,7 @@ def save_full_angle_report(second_type_cases, writer, device_config):
         turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
         rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
         # 优化：先归零
-        rfmatrix.set_attenuation(f"SA001 000")
+        rfmatrix.set_attenuation(f"SA000 000")
         time.sleep(60)
         # 2. 修改WiFi信道
         if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
@@ -177,7 +177,7 @@ def save_full_angle_report(second_type_cases, writer, device_config):
                 row = [f"{rvr}dB"]
                 # 设置RVR值
                 log_message("INFO",f"设置RVR值：{rvr}dB")
-                rfmatrix.set_attenuation(f"SA001 {rvr:03d}")
+                rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
                 time.sleep(2)
                 for angle in range(angle_min, angle_max, angle_step):
                     # 设置角度
@@ -199,7 +199,7 @@ def save_full_angle_report(second_type_cases, writer, device_config):
                 log_message("INFO",f"测试完一轮全角度，回归零度~")
                 time.sleep(5)
                 tx_data.append(row)
-        rfmatrix.set_attenuation(f"SA001 000")
+        rfmatrix.set_attenuation(f"SA000 000")
         time.sleep(60)
         rx_data = []
         if rx_case and rvr_points_rx:
@@ -208,7 +208,7 @@ def save_full_angle_report(second_type_cases, writer, device_config):
                 row = [f"{rvr}dB"]
                 # 设置RVR值
                 log_message("INFO",f"设置RVR值：{rvr}dB")
-                rfmatrix.set_attenuation(f"SA001 {rvr:03d}")
+                rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
                 time.sleep(2)
                 for angle in range(angle_min, angle_max, angle_step):
                     # 设置角度
@@ -329,7 +329,7 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
             turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
             rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
             # 优化：先归零
-            rfmatrix.set_attenuation(f"SA001 000")
+            rfmatrix.set_attenuation(f"SA000 000")
             time.sleep(60)
             # 2. 修改WiFi信道
             if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
@@ -365,7 +365,7 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                         for rvr in range(rvr_min, rvr_max + 1, rvr_step):
                             # 设置RVR值
                             log_message("INFO",f"设置RVR衰减值：{rvr}")
-                            rfmatrix.set_attenuation(f"SA001 {rvr:03d}")
+                            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
                             time.sleep(2) 
                             # 发送iperf命令
                             iperf_cmd = case.get('iperf_cmd', '')
@@ -380,14 +380,14 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             row.append(bitrate)
                             # bitrate = round(random.uniform(10, 60), 2)
                         tx_row = row
-                    rfmatrix.set_attenuation(f"SA001 000")
+                    rfmatrix.set_attenuation(f"SA000 000")
                     time.sleep(60)
                     if direction.upper() == 'RX':
                         row = ['Rx']
                         for rvr in range(rvr_min, rvr_max + 1, rvr_step):
                             # 设置RVR
                             log_message("INFO",f"设置RVR衰减值：{rvr}")
-                            rfmatrix.set_attenuation(f"SA001 {rvr:03d}")
+                            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
                             time.sleep(2) 
                             iperf_cmd = case.get('iperf_cmd', '')
                             log_message("INFO",f"发送{direction}方向iperf命令：{iperf_cmd}")
@@ -456,7 +456,7 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
             turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
             rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
             # 优化：先归零
-            rfmatrix.set_attenuation(f"SA001 000")
+            rfmatrix.set_attenuation(f"SA000 000")
             time.sleep(60)
             # 2. 修改WiFi信道
             if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
@@ -482,7 +482,7 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             row = [f"Tx-{rvr}dB"]
                             # 设置RVR值
                             log_message("INFO",f"设置RVR衰减值:{int(rvr)/10}")
-                            rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
                             time.sleep(2) 
                             for angle in range(angle_min, angle_max, angle_step):
                                 # 设置角度
@@ -505,13 +505,13 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             log_message("INFO",f"测试完一轮全角度，回归零度~")
                             time.sleep(5)
                             tx_rows.append(row)
-                        rfmatrix.set_attenuation(f"SA001 000")
+                        rfmatrix.set_attenuation(f"SA000 000")
                         time.sleep(60)
                     if direction.upper() == 'RX' and case.get('rvr_points_rx'):
                         for rvr in case.get('rvr_points_rx', []):
                             row = [f"Rx-{rvr}dB"]
                             # 设置RVR值
-                            rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
                             time.sleep(2) 
                             for angle in range(angle_min, angle_max, angle_step):
                                 # 设置角度
