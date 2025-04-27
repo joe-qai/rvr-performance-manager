@@ -1,21 +1,30 @@
 import serial
 import serial.tools.list_ports
+import os
 import time
 import logging
 import socket
+import platform
 import struct
+import subprocess
+from pathlib import Path
 
-from ApiManager.utils.log_console import log_message
+BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+from .log_console import log_message
 
 logger = logging.getLogger('ApiManager')
+
+iperf_client_log_file = os.path.join(BASE_DIR.parent,'logs','serial_responses.log')
+
 
 class SerialDevice:
     """
     串口设备控制器类，封装串口通信和指令发送
     """
-    def __init__(self, port="COM20", baudrate=115200, timeout=1):
-        self.port = port or self.get_com_ports()
+    def __init__(self, port, baudrate=115200, timeout=30):
+        self.port = port #  or self.get_com_ports()
         self.baudrate = baudrate
         self.timeout = timeout
         self.serial_conn = None
@@ -28,6 +37,7 @@ class SerialDevice:
         # 获取所有可用的COM口
             com_ports = serial.tools.list_ports.comports()
             ports = [port.device for port in com_ports]
+            log_message("INFO",f"检测到的COM端口: {ports}")
             return ports[0]
         except Exception as e:
             # 如果获取失败，返回错误信息
@@ -48,12 +58,10 @@ class SerialDevice:
             logger.warning(f"获取本地IP失败: {str(e)}")
             log_message("ERROR",f"获取本地IP失败: {str(e)}")
             return None
-    
+
     @staticmethod
     def get_default_gateway():
         """获取默认网关地址"""
-        import platform
-        import subprocess
         try:
             # Windows系统
             if platform.system() == "Windows":
@@ -62,7 +70,7 @@ class SerialDevice:
                 for line in result.split('\n'):
                     if "0.0.0.0" in line and len(line.split()) > 2:
                         return line.split()[2]
-
+            
             # Linux/Mac系统
             else:
                 with open("/proc/net/route") as f:
@@ -70,10 +78,10 @@ class SerialDevice:
                         fields = line.strip().split()
                         if fields[1] == '00000000':
                             return socket.inet_ntoa(struct.pack("<L", int(fields[2], 16)))
-
+        
         except Exception as e:
             log_message("INFO",f"获取网关地址失败: {e}")
-
+        
         return None
 
     def connect(self):
@@ -100,7 +108,7 @@ class SerialDevice:
         
         if "login:" in initial_data:
             self.send_command(f"{username}\n")
-            response = self.receive_response()
+            response = self.receive_response(timeout=1)
             
             if "Hello" in response:
                 logger.info(f"{username} 已登录成功!")
@@ -119,34 +127,60 @@ class SerialDevice:
         """发送指令到串口设备"""
         if not self.serial_conn:
             logger.warning("未连接到设备")
-            log_message("ERROR","未连接到设备")
-            return
-            
+            log_message("ERROR",f"串口 {self.port} 未连接到设备~")
+            retries = 0 
+            max_retries = 3
+            while retries < max_retries:
+                log_message("WARNING",f"{self.port}设备连接失败；尝试重连{retries+1}/{max_retries}次")
+                time.sleep(2)
+                res = self.connect()
+                if res:
+                    log_message("INFO",f"{self.port} 设备重新连接成功~")
+                    break
+                retries+=1
+            raise Exception(f"串口 {self.port} 连接设备失败~")
+        
         try:
             self.serial_conn.write(command.encode())
             logger.info(f"已发送指令: {command.strip()}")
-            log_message("INFO",f"已发送指令: {command.strip()}")
+            log_message("INFO",f"{self.port} 已发送指令: {command.strip()}")
         except Exception as e:
             logger.warning(f"发送指令失败: {str(e)}")
-            log_message("ERROR",f"发送指令失败: {str(e)}")
+            log_message("ERROR",f"{self.port} 发送失败: {str(e)}")
 
-    def receive_response(self):
-        """接收设备响应"""
+    def receive_response(self, timeout=30):
+        """接收设备响应
+        Args:
+            timeout: 超时时间(秒)，默认30秒
+        """
         if not self.serial_conn:
-            return ""
+            return "error"
         
         response = ""
+        start_time = time.time()
+        
         while True:
+            # 检查是否超时
+            if time.time() - start_time > timeout:
+                print(f"接收响应超时({timeout}秒)")
+                return "error"
+                
             if self.serial_conn.in_waiting > 0:
                 data = self.serial_conn.read(self.serial_conn.in_waiting).decode(errors='ignore')
                 response += data
+                # 记录原始响应到日志文件
+                with open(iperf_client_log_file, 'w', encoding='utf-8') as f:
+                    f.write(f"{data}\n")
                 if "iperf Done." in response:
                     break
                 if "login:" in response:
                     break
                 if "root@Zeratul:~" in response:
                     break
-            time.sleep(0.1)  # 短暂等待以避免过多的CPU使用
+                if "error" in response:
+                    return "error"
+            time.sleep(0.1)  # 调整为更短的等待时间
+            
         self.output_text = response
         return response
 
@@ -191,7 +225,7 @@ class SerialDevice:
 
 def main():
     # 创建串口设备控制器
-    device = SerialDevice(baudrate=115200, timeout=1)
+    device = SerialDevice(port=None,baudrate=115200, timeout=1)
     
     if not device.connect():
         return
@@ -212,8 +246,10 @@ def main():
 
 if __name__ == "__main__":
     # 测试获取COM端口
-    print(f"检测到的COM端口: {SerialDevice.get_com_ports()}")
-    # print(f"检测到的本地IP: {SerialDevice.get_local_ip()}")
+    # print(f"检测到的COM端口: {SerialDevice.get_com_ports()}")
+    print(f"检测到的本地IP: {SerialDevice.get_local_ip()}")
+    print(f"获取路由网关ip：{SerialDevice.get_default_gateway()}")
 
     # 运行主程序
     # main()
+    pass

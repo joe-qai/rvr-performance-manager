@@ -4,11 +4,9 @@ import logging
 from pandas import ExcelWriter
 from datetime import datetime,timedelta
 
-from ApiManager.utils.log_console import log_message
-
 from .models import PerformanceReport
 from .test_runners import save_single_angle_report, save_full_angle_report, save_mixed_angle_report
-from .utils.iperf3_server import is_iperf_running,start_iperf_server
+
 
 logger = logging.getLogger('ApiManager')
 
@@ -16,12 +14,9 @@ def run_performance_test_async(report_id, first_type_cases, second_type_cases, t
     """异步执行性能测试，先给report写一个状态进行中，待任务执行完后再更新状态"""
     report = PerformanceReport.objects.get(id=report_id)
     try:
-        report.status = 1
+        report.status = "1"
         report.result = "进行中"
         report.save()
-
-        if not is_iperf_running():
-            start_iperf_server()
 
         # 1. 生成报告
         reports_dir = os.path.join(os.getcwd(), 'reports')
@@ -32,13 +27,13 @@ def run_performance_test_async(report_id, first_type_cases, second_type_cases, t
         with ExcelWriter(excel_file, engine='xlsxwriter') as writer:
             # 2. 开始执行测试
             if first_type_cases:
-                logger.info(f"开始执行单角度测试用例")
+                # logger.info(f"开始执行单角度测试用例")
                 save_single_angle_report(first_type_cases, writer, device_config)
             if second_type_cases:
-                log_message("INFO",f"开始执行单角度测试用例")
+                # log_message("INFO",f"开始执行单角度测试用例")
                 save_full_angle_report(second_type_cases, writer, device_config)
             if third_type_cases:
-                log_message("INFO",f"选择测试用例开始执行")
+                # log_message("INFO",f"选择测试用例开始执行")
                 save_mixed_angle_report(third_type_cases, writer, device_config)
 
         # 3. 更新报告状态

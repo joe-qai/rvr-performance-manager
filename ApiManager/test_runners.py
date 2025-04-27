@@ -11,6 +11,7 @@ from .utils.SerialDevice import SerialDevice
 from .utils.router_device import modify_wifi_channel_via_config
 from .utils.RFMatrix import RFMatrixController
 from .utils.Turntable import TurntableController
+from .utils.iperf3_server import is_iperf_running,start_iperf_server,stop_iperf_server
 
 # 日志收集器
 logger = logging.getLogger('ApiManager')
@@ -32,12 +33,16 @@ def save_single_angle_report(first_type_cases, writer,device_config):
         rvr_step = case.get('rvr_step')
         iperf_cmd = case.get('iperf_cmd')
         channel = case.get('channel')
-
+        if not is_iperf_running():
+                start_iperf_server()
+        else:
+            log_message("INFO",f"iperf服务已启动进程!")
         # 1. 初始化RFMatrix和Turntable控制器
         turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
         rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
         # 优化：先归零
-        rfmatrix.set_attenuation(f"SA000 000")
+        rfmatrix.set_attenuation(f"SA001 000")
+        rfmatrix.set_attenuation(f"SA002 000")
         time.sleep(60)
         # 2. 修改WiFi信道
         if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
@@ -61,7 +66,8 @@ def save_single_angle_report(first_type_cases, writer,device_config):
             rvr_set.add(rvr_int)
             # 设置RVR值
             log_message("INFO",f"设置RVR值：{rvr_int}dB")
-            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
+            rfmatrix.set_attenuation(f"SA002 {int(rvr):03d}")
+            rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
             time.sleep(2)
             # 发送iperf命令
             log_message("INFO",f"发送iperf命令：{iperf_cmd}")
@@ -72,7 +78,13 @@ def save_single_angle_report(first_type_cases, writer,device_config):
             log_message("INFO",f"角度：{angle},RVR:{rvr_int},iperf方向:{direction},测试带宽：{bitrate}")
             # bitrate = round(random.uniform(10, 60), 2)
             dir_group[direction].append((rvr_int, bitrate))
+        
+        # 6. 断开所有设备连接
+        terminal.close()
+        rfmatrix.close()
+        turntable.close()
     rvr_list = sorted(list(rvr_set))
+    
     data = []
     for direction, values in dir_group.items():
         rvr2bit = {r: b for r, b in values}
@@ -154,7 +166,8 @@ def save_full_angle_report(second_type_cases, writer, device_config):
         turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
         rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
         # 优化：先归零
-        rfmatrix.set_attenuation(f"SA000 000")
+        rfmatrix.set_attenuation(f"001 000")
+        rfmatrix.set_attenuation(f"002 000")
         time.sleep(60)
         # 2. 修改WiFi信道
         if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
@@ -199,7 +212,8 @@ def save_full_angle_report(second_type_cases, writer, device_config):
                 log_message("INFO",f"测试完一轮全角度，回归零度~")
                 time.sleep(5)
                 tx_data.append(row)
-        rfmatrix.set_attenuation(f"SA000 000")
+        rfmatrix.set_attenuation(f"SA001 000")
+        rfmatrix.set_attenuation(f"SA002 000")
         time.sleep(60)
         rx_data = []
         if rx_case and rvr_points_rx:
@@ -208,7 +222,8 @@ def save_full_angle_report(second_type_cases, writer, device_config):
                 row = [f"{rvr}dB"]
                 # 设置RVR值
                 log_message("INFO",f"设置RVR值：{rvr}dB")
-                rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
+                rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
+                rfmatrix.set_attenuation(f"SA002 {int(rvr):03d}")
                 time.sleep(2)
                 for angle in range(angle_min, angle_max, angle_step):
                     # 设置角度
@@ -230,6 +245,11 @@ def save_full_angle_report(second_type_cases, writer, device_config):
                 time.sleep(5)
 
                 rx_data.append(row)
+
+        # 6. 断开所有设备连接
+        terminal.close()    
+        rfmatrix.close()
+        turntable.close()
 
         # 如果没有数据则跳过
         if not tx_data and not rx_data:
@@ -329,7 +349,8 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
             turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
             rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
             # 优化：先归零
-            rfmatrix.set_attenuation(f"SA000 000")
+            rfmatrix.set_attenuation(f"SA001 000")
+            rfmatrix.set_attenuation(f"SA002 000")
             time.sleep(60)
             # 2. 修改WiFi信道
             if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
@@ -341,9 +362,7 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
             if not all([turntable.connect(), rfmatrix.connect(), terminal.connect()]):
                 log_message("ERROR","设备连接失败!")
                 raise Exception("设备连接失败!")
-            
             terminal.login()
-            
             rvr_list = [int(rvr/10) for rvr in range(rvr_min, rvr_max + 1, rvr_step)]
             data = []
             header = ['方向'] + [f'{rvr}dB' for rvr in rvr_list]
@@ -361,11 +380,19 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                 direction = case.get('direction', '')
                 try:
                     if direction.upper() == 'TX':
+                        if not is_iperf_running():
+                            start_iperf_server()
+                        else:
+                            log_message("INFO",f"iperf服务已启动进程!")
+                        
+                        terminal.login()
+
                         row = ['Tx']
                         for rvr in range(rvr_min, rvr_max + 1, rvr_step):
                             # 设置RVR值
                             log_message("INFO",f"设置RVR衰减值：{rvr}")
-                            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA002 {int(rvr):03d}")   
                             time.sleep(2) 
                             # 发送iperf命令
                             iperf_cmd = case.get('iperf_cmd', '')
@@ -380,14 +407,24 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             row.append(bitrate)
                             # bitrate = round(random.uniform(10, 60), 2)
                         tx_row = row
-                    rfmatrix.set_attenuation(f"SA000 000")
-                    time.sleep(60)
+                        stop_iperf_server()
+                        rfmatrix.set_attenuation(f"SA001 000")
+                        rfmatrix.set_attenuation(f"SA002 000")
+                        time.sleep(60)
                     if direction.upper() == 'RX':
                         row = ['Rx']
+                        if not is_iperf_running():
+                            start_iperf_server()
+                        else:
+                            log_message("INFO",f"iperf服务已启动进程!")
+
+                        terminal.login()
+
                         for rvr in range(rvr_min, rvr_max + 1, rvr_step):
                             # 设置RVR
                             log_message("INFO",f"设置RVR衰减值：{rvr}")
-                            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA002 {int(rvr):03d}")
                             time.sleep(2) 
                             iperf_cmd = case.get('iperf_cmd', '')
                             log_message("INFO",f"发送{direction}方向iperf命令：{iperf_cmd}")
@@ -398,12 +435,10 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             log_message("INFO",f"角度：{angle},RVR:{rvr/10},iperf方向:{direction},测试带宽：{bitrate}")
                             row.append(bitrate)
                             # bitrate = round(random.uniform(10, 60), 2)
-
                         rx_row = row
+                        stop_iperf_server()
                 except Exception as e:
                     raise Exception(f"测试进程中断:{e} ~")
-                finally:
-                    terminal.close()
 
             if tx_row:
                 data.append(tx_row)
@@ -452,11 +487,13 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
             rx_rows = []
             # 修改WiFi信道
             channel = base_case.get('channel', 1)
+            
             # 1. 初始化RFMatrix和Turntable控制器
             turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
             rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
             # 优化：先归零
-            rfmatrix.set_attenuation(f"SA000 000")
+            rfmatrix.set_attenuation(f"SA001 000")
+            rfmatrix.set_attenuation(f"SA002 000")
             time.sleep(60)
             # 2. 修改WiFi信道
             if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
@@ -476,13 +513,22 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                 terminal = SerialDevice(port=device_config['com_port'], baudrate=device_config['baud_rate'])
                 terminal.connect()
                 terminal.login()
+
                 try:
                     if direction.upper() == 'TX' and case.get('rvr_points_tx'):
+                        if not is_iperf_running():
+                            start_iperf_server()
+                        else:
+                            log_message("INFO",f"iperf服务已启动进程!")
+                        
+                        terminal.login()
+
                         for rvr in case.get('rvr_points_tx', []):
                             row = [f"Tx-{rvr}dB"]
                             # 设置RVR值
                             log_message("INFO",f"设置RVR衰减值:{int(rvr)/10}")
-                            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA002 {int(rvr):03d}")
                             time.sleep(2) 
                             for angle in range(angle_min, angle_max, angle_step):
                                 # 设置角度
@@ -505,13 +551,23 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             log_message("INFO",f"测试完一轮全角度，回归零度~")
                             time.sleep(5)
                             tx_rows.append(row)
-                        rfmatrix.set_attenuation(f"SA000 000")
+                        rfmatrix.set_attenuation(f"SA001 000")
+                        rfmatrix.set_attenuation(f"SA002 000")
                         time.sleep(60)
+                        stop_iperf_server()
                     if direction.upper() == 'RX' and case.get('rvr_points_rx'):
+                        if not is_iperf_running():
+                            start_iperf_server()
+                        else:
+                            log_message("INFO",f"iperf服务已启动进程!")
+                        
+                        terminal.login()
+                        
                         for rvr in case.get('rvr_points_rx', []):
                             row = [f"Rx-{rvr}dB"]
                             # 设置RVR值
-                            rfmatrix.set_attenuation(f"SA000 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
+                            rfmatrix.set_attenuation(f"SA002 {int(rvr):03d}")
                             time.sleep(2) 
                             for angle in range(angle_min, angle_max, angle_step):
                                 # 设置角度
@@ -533,11 +589,13 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             log_message("INFO",f"测试完一轮全角度，回归零度~")
                             time.sleep(5)
                             rx_rows.append(row)
+                        stop_iperf_server()
                 except Exception as e:
                     log_message("ERROR",f"测试进程中断:{e} ~")
                     raise Exception(f"测试进程中断:{e} ~")
-                finally:
-                    terminal.close()
+                
+
+            terminal.close()
             turntable.close()
             rfmatrix.close()
 

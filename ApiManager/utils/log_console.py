@@ -24,7 +24,7 @@ def log_message(level, message):
     # 添加到缓存的历史日志
     logs = cache.get('recent_logs', [])
     logs.append(log_entry)
-    cache.set('recent_logs', logs[-100:], timeout=3600)  # 设置1小时过期
+    cache.set('recent_logs', logs, timeout=7200)  # 设置2小时过期, 可以根据需要调整;不截取日志
     
     # 尝试发送到WebSocket
     try:

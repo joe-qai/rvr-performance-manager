@@ -1,6 +1,8 @@
 import socket
-
+import logging
 from ApiManager.utils.log_console import log_message
+
+logger = logging.getLogger("ApiManager")
 
 class DeviceControllerBase:
     """
@@ -21,31 +23,30 @@ class DeviceControllerBase:
             log_message("INFO",f"已连接到设备: {self.server_ip}:{self.server_port}")
             return True
         except Exception as e:
-            log_message("ERROR",f"连接失败: {e}")
+            log_message("ERROR",f"设备：{self.server_ip}:{self.server_port},连接失败: {e}")
             return False
 
     def send_command(self, command):
         """发送指令并接收响应"""
         if not self.socket:
-            log_message("ERROR","未连接到设备，请先调用 connect() 方法连接")
-            return None
+            log_message("ERROR",f"{self.server_ip}:{self.server_port} 未连接到设备，请先调用 connect() 方法连接")
+            self.connect()
+            self.connect()
             
         try:
             # 发送指令
             self.socket.sendall(command.encode(self.encoding))
-            log_message("INFO",f"已发送指令: {command.strip()}")
-
+            log_message("INFO",f"{self.server_ip} 已发送指令: {command.strip()}")
             # 接收响应
             response = self.socket.recv(self.buffer_size).decode(self.encoding)
-            log_message("INFO",f"接收响应: {response.strip()}")
             return response
 
         except Exception as e:
-            log_message("ERROR",f"通信失败: {e}")
+            log_message("ERROR",f"{self.server_ip},通信失败: {e}")
             return None
 
     def close(self):
         """关闭连接"""
         if self.socket:
             self.socket.close()
-            log_message("INFO","连接已关闭")
+            log_message("INFO",f"{self.server_ip},连接已关闭!")

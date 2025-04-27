@@ -55,7 +55,7 @@ def start_iperf_server():
     log_file = os.path.join(BASE_DIR.parent,'logs',"iperf_server.log")  # 你可以根据需要修改日志文件路径
     if system == "Linux":
         try:
-            with open(log_file, "a") as f:
+            with open(log_file, "w") as f:
                 subprocess.Popen(
                     ["nohup", "iperf", "-s", "-p", "5201", "&"],
                     stdout=f,
@@ -70,7 +70,7 @@ def start_iperf_server():
             startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             startupinfo.wShowWindow = subprocess.SW_HIDE
             # 构建 iperf 命令，如果环境没有配置iperf则启动工程结构下的iperf服务
-            iperf_path = os.path.join(BASE_DIR.parent, 'iperf3_Server', 'iperf3.exe')
+            iperf_path = os.path.join(BASE_DIR.parent, 'iperfServer', 'iperf3.exe')
             with open(log_file, "a") as f:
                 try:
                     subprocess.Popen(

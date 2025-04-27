@@ -11,7 +11,7 @@ def extract_bitrate(test_result,Direction="TX"):
     separator_index = next((i for i, line in enumerate(lines) if '- - - - - - - - - - - - - - - - - - - - - - - - -' in line), None)
     last_three = lines[separator_index + 1:separator_index + 4] if separator_index is not None else lines[-3:]
 
-    log_message("INFO",f"iperf3测试结果(切割线后的最后三行):{last_three}")
+    # log_message("INFO",f"iperf3测试结果(切割线后的最后三行):{last_three}")
     for line in last_three:
         # 提取Bitrate值
         parts = line.split()
@@ -20,7 +20,7 @@ def extract_bitrate(test_result,Direction="TX"):
             parts = line.split()
             if len(parts) > 6:
                 bitrate = parts[6]
-                log_message("INFO",f"receiver Bitrate: {bitrate}")
+                log_message("INFO",f"Receiver Bitrate: {bitrate}")
                 return float(bitrate)
         if "sender" in line and Direction.upper()=="TX":
             parts = line.split()
@@ -85,6 +85,7 @@ def send_feishu_notification(webhook_url, message, report_url):
         log_message("INFO",f"消息发送成功")
     else:
         log_message("ERROR",f"消息发送失败，状态码: {response.status_code}")
+
 
 if __name__ == "__main__":
     # 替换为您的飞书Webhook URL
