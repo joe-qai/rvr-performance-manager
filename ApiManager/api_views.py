@@ -1,21 +1,19 @@
 import logging
 import threading
 import serial.tools.list_ports
-from datetime import timedelta
+
 from .models import (
     Terminal, TestCase, PerformanceReport, TestCaseConfig,Device,User
 )
 
-
-from django.urls import reverse
 from django.utils import timezone
-from django.db.models import Q, Model
+from django.http import HttpResponse
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from django.contrib.auth import login as auth_login, logout as auth_logout,authenticate,get_user_model
+from django.contrib.auth import login as auth_login, logout as auth_logout,authenticate
 from django.db import transaction
 from django.core.cache import cache
 from django.core.paginator import PageNotAnInteger, EmptyPage,Paginator
-from django.http import HttpResponse, JsonResponse
 
 from drf_yasg import openapi
 from drf_yasg.utils import swagger_auto_schema
@@ -1269,7 +1267,6 @@ def performance_report_list(request):
         per_page = int(request.query_params.get('per_page', 10))
         page_number = int(request.query_params.get('page', 1))
         paginator = Paginator(reports, per_page)
-        
         try:
             page_obj = paginator.page(page_number)
         except PageNotAnInteger:
@@ -1277,9 +1274,7 @@ def performance_report_list(request):
         except EmptyPage:
             page_obj = paginator.page(paginator.num_pages)
 
-        # 构建响应数据
-        # 构建响应数据
-        import os
+        # 构建响应数据，增加 error_message 字段
         data = {
             'code': 0,
             'message': 'success',
@@ -1287,12 +1282,14 @@ def performance_report_list(request):
                 'reports': [
                     {
                         'id': report.id,
-                        'title': f"{getattr(report, 'title', '')}_{os.path.splitext(os.path.basename(report.file_path))[0] if report.file_path else ''}",
+                        'title': report.title,
                         'result': report.result,
                         'status': report.status,
-                        'error_message': report.error_message,
+                        'version': getattr(report, 'version', ''),
+                        'remarks': getattr(report, 'remarks', ''),
                         'created_by': report.created_by.username if report.created_by else None,
                         'created_at': report.created_at.strftime('%Y-%m-%d %H:%M:%S') if report.created_at else None,
+                        'error_message': getattr(report, 'error_message', '') if report.result == '失败' else ''
                     } for report in page_obj
                 ],
                 'pagination': {
@@ -1304,9 +1301,8 @@ def performance_report_list(request):
                 }
             }
         }
-        
         return Response(data)
-        
+
     except Exception as e:
         logger.error(f"获取性能报告列表失败: {str(e)}")
         return Response({
@@ -1358,6 +1354,7 @@ def download_report(request, id):
     try:
         report = PerformanceReport.objects.get(id=id)
         
+        file_path = report.file_path
         # 检查报告文件是否存在
         if not report.file_path:
             return Response({
@@ -1365,13 +1362,8 @@ def download_report(request, id):
                 'message': ERROR_CODES[5003]
             }, status=status.HTTP_404_NOT_FOUND)
         
-        # print(report.file_path)
-
-        # # 构建报告文件下载URL
-        # file_url = request.build_absolute_uri(report.file_path.url)
-       # 构建报告文件下载URL
+        # 构建报告文件下载URL
         import os
-        file_path = report.file_path
         file_name = os.path.basename(file_path)
         with open(file_path, 'rb') as f:
             response = HttpResponse(
@@ -1380,7 +1372,6 @@ def download_report(request, id):
             )
             response['Content-Disposition'] = f'attachment; filename="{file_name}"'
             return response
-        
     except PerformanceReport.DoesNotExist:
         logger.error(f"报告不存在: {id}")
         return Response({
@@ -1528,162 +1519,116 @@ def delete_report(request, id):
 @permission_classes([IsAuthenticated])
 def add_performance_test(request):
     """添加性能测试API"""
-    terminals = Terminal.objects.all()
-    test_cases = TestCase.objects.all()  # 可选用例
-
-    if request.method == 'POST':
-        try:
-            import json
-            # data = json.loads(request.body)
+    try:
+        # 兼容 JSON 和 form-data
+        if request.content_type.startswith('application/json'):
+            data = request.data if isinstance(request.data, dict) else {}
+        else:
+            # form-data 或 x-www-form-urlencoded
             data = request.data
-            version = request.POST.get('version', 'V1.0.0')  # 获取版本号，默认为V1.0.0
-        except Exception as e:
-            return JsonResponse({'success': False, 'message': '参数解析失败: ' + str(e)}, status=400)
 
-        # 从POST数据中提取参数；通过终端id获取到终端名称
-        terminal_id = request.data.get('terminal_id')
-        print(terminal_id)
-        terminal_name = Terminal.objects.get(id=terminal_id).name
-        # 串口编号+波特率，用于连接并操作门锁，发送指令，控制门锁
+        version = data.get('version', 'V1.0.0')
+        terminal_id = data.get('terminal_id')
         com_port = data.get('com_port')
         baud_rate = data.get('baud_rate')
-        # 用于连接串口后执行的iperf命令
-        if terminal_id is None or com_port is None:
-            return JsonResponse({'success': False, 'message': 'COM串口或待测终端不能为空'}, status=400)
-
         channel = data.get('channel', 11)
-
-        # wifi名称和密码，用于连接wifi(暂无用处)
         wifi_ssid = data.get('wifi_ssid')
         wifi_password = data.get('wifi_password')
-        # 暂时无用
         test_duration = data.get('test_duration')
-        # 这个备注是执行此次性能测试的备注信息，可以在报告列表展示，需要写入性能测试报告
         remarks = data.get('remarks', '')
-        # 最优性能角度
         optimal_angle_24g = data.get('optimal_angle_24g')
-        # 5G的最优性能角度(预留不用)
         optimal_angle_52g = data.get('optimal_angle_52g')
         optimal_angle_58g = data.get('optimal_angle_58g')
-
-        # 用于连接串口后执行的iperf命令
         iperf_cmd_tx = data.get('iperf_cmd_tx')
         iperf_cmd_rx = data.get('iperf_cmd_rx')
-
-        # RVR衰减范围
-        rvr_range_2g_min = int(data.get('rvr_range_2g_min'))
-        rvr_range_2g_max = int(data.get('rvr_range_2g_max'))
-        # RVR衰减步进
-        rvr_step = int(data.get('rvr_step'))
-
-        # 5G的RVR衰减范围（预留不用）
+        rvr_range_2g_min = data.get('rvr_range_2g_min')
+        rvr_range_2g_max = data.get('rvr_range_2g_max')
+        rvr_step = data.get('rvr_step')
         rvr_range_5g_min = data.get('rvr_range_5g_min')
         rvr_range_5g_max = data.get('rvr_range_5g_max')
-
-        # 获取转台全角度的配置
         angle_range_min = data.get('turntable_angle_min')
         angle_range_max = data.get('turntable_angle_max')
         angle_step = data.get('turntable_step')
 
-        # 获取每个信号的Tx/Rx的特测衰减点(2.4G)
-        rvr_points_tx = []
-        rvr_points_rx = []
-        for i in range(1, 5):
-            tx_val = data.get(f'special_rvr_24g_tx_{i}')
-            rx_val = data.get(f'special_rvr_24g_rx_{i}')
-            if tx_val:
-                rvr_points_tx.append(int(tx_val))
-            if rx_val:
-                rvr_points_rx.append(int(rx_val))
+        # 处理特测衰减点（2.4G/5.2G/5.8G）
+        def get_special_points(prefix):
+            tx = []
+            rx = []
+            for i in range(1, 5):
+                tx_val = data.get(f'{prefix}_tx_{i}')
+                rx_val = data.get(f'{prefix}_rx_{i}')
+                if tx_val not in [None, '']:
+                    tx.append(int(tx_val))
+                if rx_val not in [None, '']:
+                    rx.append(int(rx_val))
+            return tx, rx
 
-        # 5.2G\5.8G的Tx/Rx的特测衰减点（预留无用）
-        rvr_points_52g_tx = []
-        rvr_points_52g_rx = []
-        rvr_points_58g_tx = []
-        rvr_points_58g_rx = []
-        for i in range(1, 5):
-            tx_val = data.get(f'special_rvr_52g_tx_{i}')
-            rx_val = data.get(f'special_rvr_52g_rx_{i}')
-            if tx_val:
-                rvr_points_52g_tx.append(int(tx_val))
-            if rx_val:
-                rvr_points_52g_rx.append(int(rx_val))
+        rvr_points_tx, rvr_points_rx = get_special_points('special_rvr_24g')
+        rvr_points_52g_tx, rvr_points_52g_rx = get_special_points('special_rvr_52g')
+        rvr_points_58g_tx, rvr_points_58g_rx = get_special_points('special_rvr_58g')
 
-        for i in range(1, 5):
-            tx_val = data.get(f'special_rvr_58g_tx_{i}')
-            rx_val = data.get(f'special_rvr_58g_rx_{i}')
-            if tx_val:
-                rvr_points_58g_tx.append(int(tx_val))
-            if rx_val:
-                rvr_points_58g_rx.append(int(rx_val))
-
-        # 获取选择的用例
         selected_cases = data.get('test_case', [])
+        # 兼容 form-data 传递的 test_case 可能是逗号分隔字符串
+        if isinstance(selected_cases, str):
+            selected_cases = [int(x) for x in selected_cases.split(',') if x.strip()]
+        elif isinstance(selected_cases, list):
+            selected_cases = [int(x) for x in selected_cases if str(x).isdigit()]
 
-        # 组装测试用例集合（举例）;完成单角度测试用例
+        # 获取终端名称
+        try:
+            terminal = Terminal.objects.get(id=terminal_id)
+            terminal_name = terminal.name
+        except Terminal.DoesNotExist:
+            return Response({
+                'code': 3001,
+                'message': ERROR_CODES[3001]
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # 组装测试用例
         assembled_cases = assemble_test_cases(
-            terminal_name,
-            channel,
-            optimal_angle_24g,
-            optimal_angle_52g,
-            optimal_angle_58g,
-            rvr_range_2g_min,
-            rvr_range_2g_max,
-            rvr_step,
-            iperf_cmd_tx,
-            iperf_cmd_rx,
-            angle_range_min,
-            angle_range_max,
-            angle_step,
-            rvr_points_tx,
-            rvr_points_rx,
-            selected_cases
+            terminal_name=terminal_name,
+            channel=channel,
+            optimal_angle_24g=optimal_angle_24g,
+            optimal_angle_52g=optimal_angle_52g,
+            optimal_angle_58g=optimal_angle_58g,
+            rvr_range_2g_min=rvr_range_2g_min,
+            rvr_range_2g_max=rvr_range_2g_max,
+            rvr_step=rvr_step,
+            iperf_cmd_tx=iperf_cmd_tx,
+            iperf_cmd_rx=iperf_cmd_rx,
+            angle_range_min=angle_range_min,
+            angle_range_max=angle_range_max,
+            angle_step=angle_step,
+            rvr_points_tx=rvr_points_tx,
+            rvr_points_rx=rvr_points_rx,
+            selected_cases=selected_cases
         )
 
         if not assembled_cases:
-            return JsonResponse({'success': False, 'message': '当前没有可用的测试用例'})
-
-        # 分类，将三类用例分开,分别为单角度、全角度、模板
-        first_type_cases = []
-        second_type_cases = []
-        third_type_cases = []
-
-        for case in assembled_cases:
-            # 兼容case为dict或list（第三类用例可能是list，包含Tx和Rx）
-            if isinstance(case, dict):
-                if case.get('type_tag') == 'first':
-                    first_type_cases.append(case)
-                elif case.get('type_tag') == 'second':
-                    second_type_cases.append(case)
-                else:
-                    third_type_cases.append(case)
-            elif isinstance(case, list):
-                # 递归处理list内的每个元素
-                for sub_case in case:
-                    if sub_case.get('type_tag') == 'first':
-                        first_type_cases.append(sub_case)
-                    elif sub_case.get('type_tag') == 'second':
-                        second_type_cases.append(sub_case)
-                    else:
-                        third_type_cases.append(sub_case)
+            return Response({
+                'code': 4004,
+                'message': ERROR_CODES[4004]
+            }, status=status.HTTP_400_BAD_REQUEST)
 
         # 创建报告记录
         report = PerformanceReport.objects.create(
             title=terminal_name,
-            version=version,  # 新增版本号字段
+            version=version,
             result='待测试',
-            status='0',  # 确保status字段也被设置为 0
+            status='0',
             created_by=request.user,
             remarks=remarks,
-            created_at=timezone.now()+ timedelta(hours=8),
-            # 其它字段
+            created_at=timezone.now()
         )
 
         # 获取转台、衰减器配置
         turn_config = DEVICE_CONFIG['turntable']
         rf_config = DEVICE_CONFIG['rfmatrix']
-
         device_cofnig = Device.objects.all()
+        turn_ip_address = turn_config['ip']
+        turn_port = turn_config['port']
+        rf_ip_address = rf_config['ip']
+        rf_port = rf_config['port']
         for device in device_cofnig:
             if device.device_type == 'turntable':
                 turn_ip_address = device.ip_address
@@ -1692,28 +1637,15 @@ def add_performance_test(request):
                 rf_ip_address = device.ip_address
                 rf_port = device.port
 
-        # 如果前端未录入转台、衰减器的IP和端口，则使用默认配置
-        try:
-            turn_ip_address = turn_ip_address
-            turn_port = turn_port
-            rf_ip_address = rf_ip_address
-            rf_port = rf_port
-        except Exception:
-            turn_ip_address = turn_config['ip']
-            turn_port = turn_config['port']
-            rf_ip_address = rf_config['ip']
-            rf_port = rf_config['port']
+        log_message("INFO", f"转台IP：{turn_ip_address}，转台端口：{turn_port}")
+        log_message("INFO", f"衰减器IP：{rf_ip_address}，衰减器端口：{rf_port}")
+        log_message("INFO", f"终端串口：{com_port}，终端波特率：{baud_rate}")
 
-        log_message("INFO",f"转台IP：{turn_ip_address}，转台端口：{turn_port}")
-        log_message("INFO",f"衰减器IP：{rf_ip_address}，衰减器端口：{rf_port}")
-        log_message("INFO",f"终端串口：{com_port}，终端波特率：{baud_rate}")
-
-        # 获取当前网络本机ip(作为iperf3服务地址)及网关ip地址
         iperf_server_ip = SerialDevice.get_local_ip()
-        log_message("INFO",f"iperf服务器ip地址：{iperf_server_ip}")
+        log_message("INFO", f"iperf服务器ip地址：{iperf_server_ip}")
         router_gateway_ip = SerialDevice.get_default_gateway()
-        log_message("INFO",f"路由器网关：{router_gateway_ip}")
-        # 服务配置
+        log_message("INFO", f"路由器网关：{router_gateway_ip}")
+
         device_config = {
             'turn_ip': turn_ip_address,
             'turn_port': turn_port,
@@ -1721,25 +1653,28 @@ def add_performance_test(request):
             'rf_port': rf_port,
             'com_port': com_port,
             'baud_rate': baud_rate,
-            'iperf_server_ip':iperf_server_ip,
-            'router_gateway_ip':router_gateway_ip
+            'iperf_server_ip': iperf_server_ip,
+            'router_gateway_ip': router_gateway_ip
         }
 
         # 启动后台线程执行任务
         t = threading.Thread(
             target=run_performance_test_async_wrapper,
-            args=(report.id, first_type_cases, second_type_cases, third_type_cases, device_config)
+            args=(report.id, assembled_cases, device_config)
         )
         t.start()
 
-    return Response({
+        return Response({
             'code': 0,
-            'message': 'success',
-            'data': {
-                'test_id': report.id
-                #'redirect_url': reverse('performance_report_list')
-            }
+            'message': 'success'
         })
+
+    except Exception as e:
+        logger.error(f"添加性能测试失败: {str(e)}")
+        return Response({
+            'code': 4002,
+            'message': ERROR_CODES[4002]
+        }, status=status.HTTP_400_BAD_REQUEST)
 
 
 # 获取COM口列表 API
@@ -2132,7 +2067,7 @@ def get_logs(request):
     """获取实时日志API"""
     try:
         # 从缓存获取日志数据
-        logs = cache.get('recent_logs', [{"timestamp":"2025-04-25 17:00:01","level":"INFO","message":"测试日志001"}])
+        logs = cache.get('recent_logs', [])
         
         if not logs:
             return Response({

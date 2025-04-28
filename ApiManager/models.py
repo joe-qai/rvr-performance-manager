@@ -23,11 +23,16 @@ class PerformanceTest(models.Model):
     wifi_ssid = models.CharField('WiFi名称', max_length=30)
     wifi_password = models.CharField('WiFi密码', max_length=30)
     test_cases = models.ManyToManyField('TestCase', through='TestExecution')
-    status = models.CharField('状态', max_length=20, choices=STATUS_CHOICES, default='pending')
+    status = models.CharField('状态', max_length=20, choices=STATUS_CHOICES, default='0')
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
     created_at = models.DateTimeField('创建时间', auto_now_add=True)
     updated_at = models.DateTimeField('更新时间', auto_now=True)
     remarks = models.TextField('备注', blank=True)
+
+    class Meta:
+        db_table = 'ApiManager_performancetest'  # 显式指定表名
+        verbose_name = '性能测试'
+        verbose_name_plural = '性能测试'
 
 class TestCase(models.Model):
     """测试用例基础信息"""
@@ -104,25 +109,27 @@ class Terminal(models.Model):
 
 class PerformanceReport(models.Model):
     """性能测试报告模型"""
-    terminal_name = models.CharField(max_length=100,null=True,blank=True,verbose_name="终端名称")
     status = models.CharField(max_length=20, choices=[
         ('0', '待执行'),
         ('1', '执行中'),
         ('2', '已完成'),
-        ('3', '失败')
+        ('3', '失败'),
+        ('4', '已中断'),
     ], default='0')
-    result = models.TextField(null=True, blank=True)
-    error_message = models.TextField(null=True, blank=True)
     title = models.CharField(max_length=255, verbose_name="报告名称")
+    error_message = models.TextField(null=True, blank=True)
     version = models.CharField(max_length=20, default='V1.0.0')  # 新增版本号字段
     result = models.CharField(max_length=50, verbose_name="执行结果")
+    progress = models.IntegerField(verbose_name="进度")  # 0-100
+    interrupted = models.BooleanField(default=False, verbose_name="是否中断")  # 删除此行
     remarks = models.TextField(blank=True, null=True, verbose_name="备注")
-    created_at = models.DateTimeField(verbose_name="生成报告时间", auto_now_add=True)
-    created_by = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="创建者", null=True, blank=True)  # 允许为空
     html_content = models.TextField(blank=True, null=True, verbose_name="HTML报告内容")  # 新增字段
     file_path = models.CharField(max_length=512, blank=True, null=True)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="创建者", null=True, blank=True)  # 允许为空
+    created_at = models.DateTimeField(verbose_name="生成报告时间", auto_now_add=True)
 
     class Meta:
+        db_table = 'performance_report'
         verbose_name = "性能测试报告"
         verbose_name_plural = "性能测试报告"
 
@@ -132,7 +139,7 @@ class TestExecution(models.Model):
     test_case = models.ForeignKey('TestCase', on_delete=models.CASCADE)
     sequence = models.IntegerField('执行顺序')
     parameters = models.JSONField('测试参数')
-    status = models.CharField('状态', max_length=20, choices=PerformanceTest.STATUS_CHOICES, default='pending')
+    status = models.CharField('状态', max_length=20, choices=PerformanceTest.STATUS_CHOICES, default='0')
     started_at = models.DateTimeField('开始时间', null=True)
     completed_at = models.DateTimeField('完成时间', null=True)
     result = models.JSONField('测试结果', null=True)

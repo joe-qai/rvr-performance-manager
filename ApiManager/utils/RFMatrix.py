@@ -1,3 +1,4 @@
+from ApiManager.utils.log_console import log_message
 from .DeviceControllerBase import DeviceControllerBase
 from RVRPerformanceManager.settings import DEVICE_CONFIG
 
@@ -8,6 +9,7 @@ class RFMatrixController(DeviceControllerBase):
     def set_attenuation(self, command):
         """设置通道衰减"""
         command = f"{command}\r\n"
+        log_message("INFO",f"发送RVR衰减命令：{command}")
         return self.send_command(command)
 
     def read_attenuation(self, channel):
@@ -29,10 +31,12 @@ def control_rfmatrix():
             # 设置衰减示例
             controller.set_attenuation(user_input)
             # 读取所有通道示例
-            print(controller.read_all())
+            log_message("info",f"所有通道衰减：{controller.read_all()}")
             
         finally:
             controller.close()
 
 if __name__ == "__main__":
-    control_rfmatrix()
+    # control_rfmatrix()
+    for num in range(299,890,20):
+        print(f"{num:03d}")

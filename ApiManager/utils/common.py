@@ -3,6 +3,8 @@ import json
 
 from ApiManager.utils.log_console import log_message
 
+DEBUG = False
+
 def extract_bitrate(test_result,Direction="TX"):
     """
     从iperf3测试结果中提取Bitrate值

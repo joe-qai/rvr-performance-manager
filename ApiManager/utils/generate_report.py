@@ -107,7 +107,6 @@ def generate_excel_with_radar_charts(df, excel_path):
     wb.save(excel_path)
 
 
-
 def excel_to_html_report(excel_path, html_path):
     """
     将Excel测试结果转换为HTML报告
@@ -479,7 +478,6 @@ def excel_to_html(excel_path, html_path):
                 plt.close(fig)
 
         f.write('</body></html>')
-
 
 
 def generate_report_file(first_type_results, second_type_results, third_type_results_dict, filename):

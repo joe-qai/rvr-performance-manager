@@ -15,6 +15,7 @@ class TurntableController(DeviceControllerBase):
     def set_angle(self, channel, angle):
         """设置转台角度"""
         command = f"SA{channel:03d} {angle:03d}\r\n"
+        log_message("INFO",f"发送转台角度命令：{command}")
         return self.send_command(command)
 
     def read_angle(self):

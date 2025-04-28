@@ -8,6 +8,7 @@ import platform
 import struct
 import subprocess
 from pathlib import Path
+from .common import extract_bitrate
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -16,7 +17,7 @@ from .log_console import log_message
 
 logger = logging.getLogger('ApiManager')
 
-iperf_client_log_file = os.path.join(BASE_DIR.parent,'logs','serial_responses.log')
+iperf_client = os.path.join(BASE_DIR.parent,'logs','serial_responses.log')
 
 
 class SerialDevice:
@@ -148,6 +149,27 @@ class SerialDevice:
             logger.warning(f"发送指令失败: {str(e)}")
             log_message("ERROR",f"{self.port} 发送失败: {str(e)}")
 
+    def get_bitrate_with_retry(self,command,direction,max_retries=3, retry_interval=1):
+        """
+        通用bitrate重试机制，每次重试都重新发送命令
+        :param send_cmd_func: 发送命令并返回响应的函数
+        :param extract_func: 从响应中提取bitrate的函数
+        :param max_retries: 最大重试次数
+        :param retry_interval: 重试间隔秒数
+        :return: 最终bitrate
+        """
+        bitrate = None
+        for attempt in range(1, max_retries + 1):
+            self.send_command(command+"\r\n")
+            time.sleep(2)
+            result = self.receive_response()
+            bitrate = 0 if result == "error" else extract_bitrate(result,direction)
+            if bitrate != 0:
+                return bitrate
+            log_message("WARNING", f"bitrate为0，正在重试第{attempt}次...")
+            time.sleep(retry_interval)
+        return bitrate  # 最后一次的bitrate（可能为0）
+
     def receive_response(self, timeout=30):
         """接收设备响应
         Args:
@@ -155,32 +177,33 @@ class SerialDevice:
         """
         if not self.serial_conn:
             return "error"
-        
+
+        # 每次测试前清空日志
+        with open(iperf_client, 'w', encoding='utf-8'):
+            pass
+
         response = ""
         start_time = time.time()
         
-        while True:
-            # 检查是否超时
-            if time.time() - start_time > timeout:
-                print(f"接收响应超时({timeout}秒)")
-                return "error"
-                
-            if self.serial_conn.in_waiting > 0:
-                data = self.serial_conn.read(self.serial_conn.in_waiting).decode(errors='ignore')
-                response += data
-                # 记录原始响应到日志文件
-                with open(iperf_client_log_file, 'w', encoding='utf-8') as f:
-                    f.write(f"{data}\n")
-                if "iperf Done." in response:
-                    break
-                if "login:" in response:
-                    break
-                if "root@Zeratul:~" in response:
-                    break
-                if "error" in response:
+        with open(iperf_client, 'a', encoding='utf-8') as f:
+            while True:
+                # 检查是否超时
+                if time.time() - start_time > timeout:
+                    print(f"接收响应超时({timeout}秒)")
                     return "error"
-            time.sleep(0.1)  # 调整为更短的等待时间
-            
+                if self.serial_conn.in_waiting > 0:
+                    data = self.serial_conn.read(self.serial_conn.in_waiting).decode(errors='ignore')
+                    response += data
+                    f.write(f"{data}\n")
+                    if "iperf Done." in response:
+                        break
+                    if "login:" in response:
+                        break
+                    if "root@Zeratul:~" in response:
+                        break
+                    if "error" in response:
+                        return "error"
+                time.sleep(0.1)
         self.output_text = response
         return response
 

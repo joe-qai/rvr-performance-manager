@@ -71,7 +71,7 @@ def start_iperf_server():
             startupinfo.wShowWindow = subprocess.SW_HIDE
             # 构建 iperf 命令，如果环境没有配置iperf则启动工程结构下的iperf服务
             iperf_path = os.path.join(BASE_DIR.parent, 'iperfServer', 'iperf3.exe')
-            with open(log_file, "a") as f:
+            with open(log_file, "w") as f:
                 try:
                     subprocess.Popen(
                         ["iperf3", "-s", "-p", "5201"],
@@ -119,5 +119,18 @@ def stop_iperf_server():
         log_message("WARNING",f"不支持的操作系统: {system}")
 
 
+def restart_iperf_server():
+    """
+    强制重启 iperf 服务：如果进程存在或端口被监听则停止服务，最后确保重新启动
+    """
+    log_message("INFO", "准备重启iperf服务...")
+    need_stop = True if is_iperf_running() or is_port_listening() else False
+    if need_stop:
+        stop_iperf_server()
+    start_iperf_server()
+    log_message("INFO", "iperf服务已重启")
+
+
+
 if __name__ == "__main__":
-    print(BASE_DIR)
+    restart_iperf_server()

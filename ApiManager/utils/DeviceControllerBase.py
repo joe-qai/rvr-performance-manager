@@ -31,7 +31,6 @@ class DeviceControllerBase:
         if not self.socket:
             log_message("ERROR",f"{self.server_ip}:{self.server_port} 未连接到设备，请先调用 connect() 方法连接")
             self.connect()
-            self.connect()
             
         try:
             # 发送指令

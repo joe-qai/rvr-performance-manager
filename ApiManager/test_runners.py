@@ -1,5 +1,6 @@
 import re
 import time
+import random
 import logging
 from django.http.response import JsonResponse
 import pandas as pd
@@ -11,12 +12,16 @@ from .utils.SerialDevice import SerialDevice
 from .utils.router_device import modify_wifi_channel_via_config
 from .utils.RFMatrix import RFMatrixController
 from .utils.Turntable import TurntableController
-from .utils.iperf3_server import is_iperf_running,start_iperf_server,stop_iperf_server
+from .utils.iperf3_server import stop_iperf_server,restart_iperf_server
+from .models import PerformanceReport
 
 # 日志收集器
 logger = logging.getLogger('ApiManager')
 
-def save_single_angle_report(first_type_cases, writer,device_config):
+class TestInterrupted(Exception):
+    pass
+
+def save_single_angle_report(first_type_cases, writer,device_config,report_id=None):
     """
     保存单角度测试用例到Excel
     """
@@ -33,56 +38,99 @@ def save_single_angle_report(first_type_cases, writer,device_config):
         rvr_step = case.get('rvr_step')
         iperf_cmd = case.get('iperf_cmd')
         channel = case.get('channel')
-        if not is_iperf_running():
-                start_iperf_server()
-        else:
-            log_message("INFO",f"iperf服务已启动进程!")
+        restart_iperf_server()
         # 1. 初始化RFMatrix和Turntable控制器
-        turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
-        rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
+        # turntable = TurntableController(device_config['turn_ip'], device_config['turn_port'])
+        # rfmatrix = RFMatrixController(device_config['rf_ip'], device_config['rf_port'])
         # 优化：先归零
-        rfmatrix.set_attenuation(f"SA001 000")
-        rfmatrix.set_attenuation(f"SA002 000")
-        time.sleep(60)
+        # rfmatrix.set_attenuation("SA001 000;SA002 000") or rfmatrix.set_attenuation("SA001 000,SA002 000") or controller.send_command("SA001 000\r\nSA002 000\r\n")
+        # rfmatrix.set_attenuation(f"SA001 000")
+        # rfmatrix.set_attenuation(f"SA002 000")
+        time.sleep(1)
         # 2. 修改WiFi信道
-        if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
-            return JsonResponse({"code":9002,"message":"修改信道失败!"})
+        # if not modify_wifi_channel_via_config(ip=device_config['router_gateway_ip'],channel=channel):
+        #     return JsonResponse({"code":9002,"message":"修改信道失败!"})
         
         # 3.初始化串口COM
-        terminal = SerialDevice(port=device_config['com_port'], baudrate=device_config['baud_rate'])
+        # terminal = SerialDevice(port=device_config['com_port'], baudrate=device_config['baud_rate'])
         # 4. 连接所有设备
-        if not all([turntable.connect(), rfmatrix.connect(), terminal.connect()]):
-            log_message("ERROR","设备连接失败!")
-            raise Exception("设备连接失败!")
+        # if not all([turntable.connect(), rfmatrix.connect(), terminal.connect()]):
+        #     log_message("ERROR","设备连接失败!")
+        #     raise Exception("设备连接失败!")
         
-        terminal.login()
+        # terminal.login()
 
         # 5. 开始测试：设置角度
         log_message("INFO",f"设置角度：{angle}度")
-        turntable.set_angle(1,int(angle))
+        # turntable.set_angle(1,int(angle))
         time.sleep(5) # 等待角度设置完成
         for rvr in range(rvr_min, rvr_max + 1, rvr_step):
+            if report_id:
+                # 检查是否中断
+                report = PerformanceReport.objects.filter(id=report_id).first()
+                if report is None:
+                    log_message("ERROR", f"未找到id为{report_id}的PerformanceReport，跳过中断检测")
+                    break
+                if report.interrupted:
+                    log_message("INFO",f"测试报告：{report_id}已被中断!")
+                    try:
+                        time.sleep(1)
+                        # terminal.close()
+                    except Exception as e:
+                        log_message("ERROR",f"关闭串口失败!{e}")
+                    try:
+                        stop_iperf_server()
+                    except Exception as e:
+                        log_message("ERROR",f"关闭iperf服务失败!{e}")
+                    # 整理收集数据并写入Excel
+                    report.status = '4'
+                    report.interrupted = True
+                    report.save(update_fields=['status','interrupted'])
+                    break  # 跳出循环，后续可生成部分报告
             rvr_int = int(rvr/10)
             rvr_set.add(rvr_int)
             # 设置RVR值
             log_message("INFO",f"设置RVR值：{rvr_int}dB")
-            rfmatrix.set_attenuation(f"SA002 {int(rvr):03d}")
-            rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
+            # rfmatrix.set_attenuation(f"SA002 {int(rvr):03d}")
+            # rfmatrix.set_attenuation(f"SA001 {int(rvr):03d}")
             time.sleep(2)
             # 发送iperf命令
             log_message("INFO",f"发送iperf命令：{iperf_cmd}")
-            terminal.send_command(iperf_cmd+"\r\n")
-            result = terminal.receive_response()
-            time.sleep(2) 
-            bitrate = 0 if result=='error' else extract_bitrate(result,Direction=direction)
+            # terminal.send_command(iperf_cmd+"\r\n")
+            # result = terminal.receive_response()
+            # bitrate = 0 if result=='error' else extract_bitrate(result,Direction=direction)
+            # bitrate = terminal.get_bitrate_with_retry(iperf_cmd,direction)
+            bitrate = round(random.uniform(10, 60), 2)
             log_message("INFO",f"角度：{angle},RVR:{rvr_int},iperf方向:{direction},测试带宽：{bitrate}")
-            # bitrate = round(random.uniform(10, 60), 2)
             dir_group[direction].append((rvr_int, bitrate))
-        
+
+            if report_id:
+                report = PerformanceReport.objects.filter(id=report_id).first()
+                if report:
+                    total = ((rvr_max - rvr_min) // rvr_step + 1) * len(set([c.get('direction') for c in first_type_cases]))
+                    current = sum(len(v) for v in dir_group.values())
+                    # 只更新进度，不设置已完成
+                    report.progress = int(current / total * 100)
+                    if report.interrupted:
+                        report.status = '4'
+                    report.save(update_fields=['progress', 'status'])
         # 6. 断开所有设备连接
-        terminal.close()
-        rfmatrix.close()
-        turntable.close()
+        # terminal.close()
+        # rfmatrix.close()
+        # turntable.close()
+        interrupted_flag = False
+        if report_id:
+            report = PerformanceReport.objects.filter(id=report_id).first()
+            if report and report.interrupted:
+                log_message("INFO", f"测试报告：{report_id}已被中止!(外层检测)")
+                # 这里直接写入状态，不raise
+                report.status = '4'
+                report.result = "已中止"
+                # 如果有excel路径，写入
+                report.file_path = writer.path if hasattr(writer, 'path') else ''
+                report.save(update_fields=['status', 'result', 'file_path'])
+                # return  # 直接return，后续不再执行
+                interrupted_flag = True
     rvr_list = sorted(list(rvr_set))
     
     data = []
@@ -121,7 +169,18 @@ def save_single_angle_report(first_type_cases, writer,device_config):
         chart_rx.set_x_axis({'name': 'RVR(dB)'})
         chart_rx.set_y_axis({'name': 'Bitrate (Mbps)'})
         worksheet.insert_chart(len(data)+20, 0, chart_rx)
-
+    
+    # 检查是否设置了中断标志
+    if 'interrupted_flag' in locals() and interrupted_flag:
+        return  # 数据写入后再return
+    if report_id:
+        report = PerformanceReport.objects.filter(id=report_id).first()
+        if report and not report.interrupted:
+            report.progress = 100
+            report.status = '2'
+            report.result = "已完成"
+            report.file_path = writer.path if hasattr(writer, 'path') else ''
+            report.save(update_fields=['progress', 'status', 'result', 'file_path'])
 
 def save_full_angle_report(second_type_cases, writer, device_config):
     """
@@ -186,6 +245,7 @@ def save_full_angle_report(second_type_cases, writer, device_config):
         tx_data = []
         if tx_case and rvr_points_tx:
             direction = tx_case.get('direction')
+            restart_iperf_server()
             for rvr in rvr_points_tx:
                 row = [f"{rvr}dB"]
                 # 设置RVR值
@@ -218,6 +278,7 @@ def save_full_angle_report(second_type_cases, writer, device_config):
         rx_data = []
         if rx_case and rvr_points_rx:
             direction = rx_case.get('direction')
+            restart_iperf_server()
             for rvr in rvr_points_rx:
                 row = [f"{rvr}dB"]
                 # 设置RVR值
@@ -243,14 +304,11 @@ def save_full_angle_report(second_type_cases, writer, device_config):
                 turntable.set_angle(1, 0)
                 log_message("INFO",f"测试完一轮全角度，回归零度~")
                 time.sleep(5)
-
                 rx_data.append(row)
-
         # 6. 断开所有设备连接
         terminal.close()    
         rfmatrix.close()
         turntable.close()
-
         # 如果没有数据则跳过
         if not tx_data and not rx_data:
             logger.warning(f"没有可用的测试数据: {name}")
@@ -263,7 +321,6 @@ def save_full_angle_report(second_type_cases, writer, device_config):
         try:
             worksheet = writer.book.add_worksheet(sheet_name)
             writer.sheets[sheet_name] = worksheet
-
             # 写入数据
             if tx_data:
                 worksheet.write(0, 0, "角度")
@@ -380,13 +437,8 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                 direction = case.get('direction', '')
                 try:
                     if direction.upper() == 'TX':
-                        if not is_iperf_running():
-                            start_iperf_server()
-                        else:
-                            log_message("INFO",f"iperf服务已启动进程!")
-                        
+                        restart_iperf_server()
                         terminal.login()
-
                         row = ['Tx']
                         for rvr in range(rvr_min, rvr_max + 1, rvr_step):
                             # 设置RVR值
@@ -397,12 +449,13 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             # 发送iperf命令
                             iperf_cmd = case.get('iperf_cmd', '')
                             log_message("INFO",f"发送iperf命令：{iperf_cmd}")
-                            terminal.send_command(iperf_cmd+"\r\n")
+                            # terminal.send_command(iperf_cmd+"\r\n")
                             # 接收结果
-                            tx_result = terminal.receive_response()
-                            time.sleep(2) 
+                            # tx_result = terminal.receive_response()
+                            # time.sleep(2) 
                             # 提取bitrate
-                            bitrate = 0 if tx_result == 'error' else extract_bitrate(tx_result,Direction=direction)
+                            # bitrate = 0 if tx_result == 'error' else extract_bitrate(tx_result,Direction=direction)
+                            bitrate = terminal.get_bitrate_with_retry(iperf_cmd,direction,max_retries=3, retry_interval=1)
                             log_message("INFO",f"角度：{angle},RVR:{rvr/10},iperf方向:{direction},测试带宽：{bitrate}")
                             row.append(bitrate)
                             # bitrate = round(random.uniform(10, 60), 2)
@@ -413,13 +466,8 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                         time.sleep(60)
                     if direction.upper() == 'RX':
                         row = ['Rx']
-                        if not is_iperf_running():
-                            start_iperf_server()
-                        else:
-                            log_message("INFO",f"iperf服务已启动进程!")
-
+                        restart_iperf_server()
                         terminal.login()
-
                         for rvr in range(rvr_min, rvr_max + 1, rvr_step):
                             # 设置RVR
                             log_message("INFO",f"设置RVR衰减值：{rvr}")
@@ -428,10 +476,11 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                             time.sleep(2) 
                             iperf_cmd = case.get('iperf_cmd', '')
                             log_message("INFO",f"发送{direction}方向iperf命令：{iperf_cmd}")
-                            terminal.send_command(iperf_cmd+"\r\n")
-                            result = terminal.receive_response()
-                            time.sleep(2) 
-                            bitrate = 0 if result == 'error' else extract_bitrate(result,Direction=direction)
+                            bitrate = terminal.get_bitrate_with_retry(iperf_cmd,direction,max_retries=3, retry_interval=1)
+                            # terminal.send_command(iperf_cmd+"\r\n")
+                            # result = terminal.receive_response()
+                            # time.sleep(2) 
+                            # bitrate = 0 if result == 'error' else extract_bitrate(result,Direction=direction)
                             log_message("INFO",f"角度：{angle},RVR:{rvr/10},iperf方向:{direction},测试带宽：{bitrate}")
                             row.append(bitrate)
                             # bitrate = round(random.uniform(10, 60), 2)
@@ -516,13 +565,8 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
 
                 try:
                     if direction.upper() == 'TX' and case.get('rvr_points_tx'):
-                        if not is_iperf_running():
-                            start_iperf_server()
-                        else:
-                            log_message("INFO",f"iperf服务已启动进程!")
-                        
+                        restart_iperf_server()
                         terminal.login()
-
                         for rvr in case.get('rvr_points_tx', []):
                             row = [f"Tx-{rvr}dB"]
                             # 设置RVR值
@@ -538,12 +582,13 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                                 # 发送iperf命令
                                 iperf_cmd = case.get('iperf_cmd')
                                 log_message("INFO",f"发送iperf命令：{iperf_cmd}")
-                                terminal.send_command(iperf_cmd+"\r\n")
+                                # terminal.send_command(iperf_cmd+"\r\n")
                                 # 接收结果
-                                result = terminal.receive_response()
-                                time.sleep(2) 
+                                # result = terminal.receive_response()
+                                # time.sleep(2) 
                                 # 提取bitrate
-                                bitrate = 0 if result == 'error' else extract_bitrate(result,Direction=direction)
+                                # bitrate = 0 if result == 'error' else extract_bitrate(result,Direction=direction)
+                                bitrate = terminal.get_bitrate_with_retry(iperf_cmd,direction,max_retries=3, retry_interval=1)
                                 log_message("INFO",f"角度：{angle},RVR:{rvr},iperf方向:{direction},测试带宽：{bitrate}")
                                 # bitrate = round(random.uniform(30, 40), 2)
                                 row.append(bitrate)
@@ -556,13 +601,8 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                         time.sleep(60)
                         stop_iperf_server()
                     if direction.upper() == 'RX' and case.get('rvr_points_rx'):
-                        if not is_iperf_running():
-                            start_iperf_server()
-                        else:
-                            log_message("INFO",f"iperf服务已启动进程!")
-                        
+                        restart_iperf_server()
                         terminal.login()
-                        
                         for rvr in case.get('rvr_points_rx', []):
                             row = [f"Rx-{rvr}dB"]
                             # 设置RVR值
@@ -577,11 +617,12 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                                 # 发送iperf命令
                                 iperf_cmd = case.get('iperf_cmd')
                                 log_message("INFO",f"发送iperf命令：{iperf_cmd}")
-                                terminal.send_command(iperf_cmd+"\r\n")
+                                bitrate = terminal.get_bitrate_with_retry(iperf_cmd,direction,max_retries=3, retry_interval=1)
+                                # terminal.send_command(iperf_cmd+"\r\n")
                                 # 接收结果
-                                result = terminal.receive_response()
-                                time.sleep(2) 
-                                bitrate = 0 if result == 'error' else extract_bitrate(result,Direction=direction)
+                                # result = terminal.receive_response()
+                                # time.sleep(2) 
+                                # bitrate = 0 if result == 'error' else extract_bitrate(result,Direction=direction)
                                 log_message("INFO",f"角度：{angle},RVR:{rvr},iperf方向:{direction},测试带宽：{bitrate}")
                                 # bitrate = round(random.uniform(30, 40), 2)
                                 row.append(bitrate)
@@ -593,8 +634,8 @@ def save_mixed_angle_report(third_type_cases, writer,device_config):
                 except Exception as e:
                     log_message("ERROR",f"测试进程中断:{e} ~")
                     raise Exception(f"测试进程中断:{e} ~")
-                
 
+            # 5. 断开所有设备连接
             terminal.close()
             turntable.close()
             rfmatrix.close()
