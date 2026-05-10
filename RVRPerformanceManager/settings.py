@@ -9,7 +9,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = '1234567890poiuytrewqasdfghjklmnbvcxz~!@#$%^&*()_+'
+SECRET_KEY = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -121,7 +121,7 @@ EMAIL_PORT = 465
 EMAIL_USE_TLS = True
 # EMAIL_HOST_USER = 'auto_test@xxxx.com'
 EMAIL_SEND_USERNAME = 'auto_test@xxxx.com'
-EMAIL_HOST_PASSWORD = 'l1ml5YXsHdyRRUuP'
+EMAIL_HOST_PASSWORD = 'xxxxxxxx'
 DEFAULT_FROM_EMAIL = 'auto_test@xxxx.com'
 
 SITE_ID = 1

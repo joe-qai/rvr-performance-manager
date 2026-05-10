@@ -90,10 +90,10 @@ def send_feishu_notification(webhook_url, message, report_url):
 
 
 if __name__ == "__main__":
-    # 替换为您的飞书Webhook URL
-    webhook_url = "https://open.feishu.cn/open-apis/bot/v2/hook/3faa4e5b-b18b-4e91-9467-5e55f0d69883"
+    # Webhook URL
+    webhook_url = "https://open.xxxxx.cn/open-apis/bot/v2/hook/xxxxxxxx"
     # 要发送的消息内容
     message = "这是一个测试消息"
-    # 替换为您的HTML报告的URL
-    report_url = "https://test-lku-ats.xxxx.com/prod/1744189945.html"
+    # HTML报告的URL
+    report_url = "https://test-xxxx.xxxx.com/prod/1744189945.html"
     send_feishu_notification(webhook_url, message, report_url)
