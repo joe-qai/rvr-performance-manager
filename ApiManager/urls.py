@@ -1,15 +1,14 @@
 from django.urls import path,re_path
-from . import views
 from . import api_views
 from django.contrib.auth import views as auth_views
 
 urlpatterns = [
     # 网页视图路由
-    path('', views.index, name='root'),
-    path('index/', views.index, name='index'),
-    path('login/', views.login_view, name='login'),
-    path('register/', views.register_view, name='register'),
-    path('logout/', views.logout_view, name='logout'),
+    path('', api_views.index, name='root'),
+    path('index/', api_views.index, name='index'),
+    path('login/', api_views.login_view, name='login'),
+    path('register/', api_views.register_view, name='register'),
+    path('logout/', api_views.logout_view, name='logout'),
 
     # 密码重置路由
     path('password_reset/', auth_views.PasswordResetView.as_view(
@@ -27,46 +26,34 @@ urlpatterns = [
         template_name='password_reset_complete.html'
     ), name='password_reset_complete'),
 
-    path('log_viewer/', views.log_viewer, name='log_viewer'),
-    path('get_logs/', views.get_logs, name='get_logs'),
+    path('get_logs/', api_views.get_logs, name='get_logs'),
 
 
     # 用例管理
-    path('case/list/', views.case_list, name='case_list'),
-    path('case/add/', views.add_case, name='add_case'),
-    path('edit_case/<int:pk>/', views.edit_case, name='edit_case'),
-    path('delete_case/<int:pk>/', views.delete_case, name='delete_case'),
+    path('case/list/', api_views.case_list, name='case_list'),
+    path('case/add/', api_views.add_case, name='add_case'),
+    path('edit_case/<int:pk>/', api_views.edit_case, name='edit_case'),
+    path('delete_case/<int:pk>/', api_views.delete_case, name='delete_case'),
     
     # 终端管理
-    path('terminals/list/', views.terminal_list, name='terminal_list'),
-    path('terminals/add/', views.add_terminal, name='add_terminal'),
-    path('terminals/save/', views.save_terminal, name='save_terminal'),
-    path('terminals/delete/<int:pk>/', views.delete_terminal, name='delete_terminal'),
-    path('terminals/edit/<int:id>/', views.edit_terminal, name='edit_terminal'),
+    path('terminals/list/', api_views.terminal_list, name='terminal_list'),
+    path('terminals/add/', api_views.add_terminal, name='add_terminal'),
+    path('terminals/save/', api_views.save_terminal, name='save_terminal'),
+    path('terminals/delete/<int:pk>/', api_views.delete_terminal, name='delete_terminal'),
+    path('terminals/edit/<int:id>/', api_views.edit_terminal, name='edit_terminal'),
 
     # 获取串口编号
-    path('get_com_ports/', views.get_com_ports, name='get_com_ports'),
-    path('add_performance_test/', views.add_performance_test, name='add_performance_test'),
+    path('get_com_ports/', api_views.get_com_ports, name='get_com_ports'),
+    path('add_performance_test/', api_views.add_performance_test, name='add_performance_test'),
     # 性能测试报告
-    path('performance/reports/', views.performance_report_list, name='performance_report_list'),
-    path('performance/reports/download/<int:id>/', views.download_report, name='download_report'),
+    path('performance/reports/', api_views.performance_report_list, name='performance_report_list'),
+    path('performance/reports/download/<int:id>/', api_views.download_report, name='download_report'),
     # 添加或修改报告删除路由
-    path('performance/reports/<int:pk>/delete/', views.delete_report, name='delete_report'),
-    path('performance/reports/<int:pk>/interrupt/', views.interrupt_report, name='interrupt_report'),
-    path('performance/reports/progress_api/', views.progress_api, name='progress_api'),
-    
+    path('performance/reports/<int:pk>/delete/', api_views.delete_report, name='delete_report'),
+
     # 设备管理
-    path('devices/list/', views.device_list, name='device_list'),
-    path('devices/add/<str:device_type>/', views.add_or_edit_device, name='add_device'),
-    path('devices/edit/<str:device_type>/', views.add_or_edit_device, name='edit_device'),
-    path('devices/delete/<int:pk>/', views.delete_device, name='delete_device'),
-
-    path('iperf_server/', views.iperf_server, name='iperf_server'),
-    path('iperf/start/', views.iperf_start, name='iperf_start'),
-    path('iperf/stop/', views.iperf_stop, name='iperf_stop'),
-    path('iperf/status/', views.iperf_status, name='iperf_status'),
-    path('iperf/log/', views.iperf_log, name='iperf_log'),
-
+    path('devices/list/', api_views.device_list, name='device_list'),
+    path('devices/delete/<int:pk>/', api_views.delete_device, name='delete_device'),
     # API 路由
     path('api/', api_views.index, name='api_index'),
     path('api/login/', api_views.login_view, name='api_login'),

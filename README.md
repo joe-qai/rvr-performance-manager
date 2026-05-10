@@ -106,7 +106,14 @@ RVR_performance_swagger/
    
    打开浏览器访问: http://localhost:8000
    
-   Swagger文档: http://localhost:8000/swagger/
+   **Swagger 接口文档:**
+   
+   | 文档类型 | 访问地址 |
+   |---------|---------|
+   | Swagger UI | http://localhost:8000/swagger/ |
+   | Redoc | http://localhost:8000/redoc/ |
+   | JSON 格式 | http://localhost:8000/swagger.json |
+   | YAML 格式 | http://localhost:8000/swagger.yaml |
 
 ## API接口
 
