@@ -95,5 +95,5 @@ if __name__ == "__main__":
     # 要发送的消息内容
     message = "这是一个测试消息"
     # 替换为您的HTML报告的URL
-    report_url = "https://test-lku-ats.lockin.com/prod/1744189945.html"
+    report_url = "https://test-lku-ats.xxxx.com/prod/1744189945.html"
     send_feishu_notification(webhook_url, message, report_url)

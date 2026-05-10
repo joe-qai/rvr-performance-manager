@@ -119,10 +119,10 @@ EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.feishu.cn'  # 例如: smtp.gmail.com
 EMAIL_PORT = 465
 EMAIL_USE_TLS = True
-# EMAIL_HOST_USER = 'auto_test@lockin.com'
-EMAIL_SEND_USERNAME = 'auto_test@lockin.com'
+# EMAIL_HOST_USER = 'auto_test@xxxx.com'
+EMAIL_SEND_USERNAME = 'auto_test@xxxx.com'
 EMAIL_HOST_PASSWORD = 'l1ml5YXsHdyRRUuP'
-DEFAULT_FROM_EMAIL = 'auto_test@lockin.com'
+DEFAULT_FROM_EMAIL = 'auto_test@xxxx.com'
 
 SITE_ID = 1
 SITE_NAME = "RVR性能测试管理平台"  # 替换为您的实际网站名称
